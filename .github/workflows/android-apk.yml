@@ -33,6 +33,10 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Add Maven mirror
+        run: |
+          node -e 'const fs=require("fs");const p="android/build.gradle";let s=fs.readFileSync(p,"utf8");s=s.replace(/google\(\)\s*mavenCentral\(\)/g,"google()\n        maven { url \"https://maven-central.storage-download.googleapis.com/maven2/\" }\n        mavenCentral()");fs.writeFileSync(p,s);'
+
       - name: Sync Android project
         run: npx cap sync android
 
