@@ -36,7 +36,7 @@ function createPeerConnection(candidatePath){
 
   peerConnection.onicecandidate = event => {
     if(event.candidate && activeCallRef){
-      activeCallRef.child(candidatePath).push(event.candidate.toJSON());
+      activeCallRef.child(candidatePath).push({candidate:event.candidate.candidate,sdpMid:event.candidate.sdpMid,sdpMLineIndex:event.candidate.sdpMLineIndex,usernameFragment:event.candidate.usernameFragment});
     }
   };
 }
@@ -182,7 +182,7 @@ async function startCall(type){
     await peerConnection.setLocalDescription(offer);
 
     await callRef.update({
-      offer: offer.toJSON()
+      offer: {type: offer.type, sdp: offer.sdp}
     });
 
     await database.ref(
@@ -234,7 +234,7 @@ async function acceptCall(){
     await peerConnection.setLocalDescription(answer);
 
     await activeCallRef.update({
-      answer: answer.toJSON(),
+      answer: {type: answer.type, sdp: answer.sdp},
       status: "accepted"
     });
 
