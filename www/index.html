@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1220">
-<title>MT CHATING</title>
+<title>MT LOVE</title>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -40,12 +40,44 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .profile-photo{width:120px;height:120px;border-radius:50%;border:4px solid #24c9ad;object-fit:cover;display:block;margin:12px auto}
 .profile-actions{display:flex;gap:8px}
 .profile-actions button{flex:1}
+
+.bottom-nav{
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:4px;
+  position:sticky;
+  bottom:0;
+  background:#101d32;
+  border:1px solid #263950;
+  border-radius:16px;
+  padding:7px 4px;
+  margin-top:18px;
+  z-index:10;
+}
+.bottom-nav button{
+  background:transparent;
+  color:#aab5c6;
+  padding:10px 2px;
+  margin:0;
+  font-size:11px;
+  border-radius:10px;
+}
+.bottom-nav button.active{
+  background:#146b60;
+  color:#ffffff;
+}
+.bottom-nav button span{
+  display:block;
+  font-size:18px;
+  margin-bottom:4px;
+}
+
 @media(max-width:420px){.card{padding:18px}.person{align-items:flex-start}.person-actions{flex-direction:column}.person-actions button{width:76px}}
 </style>
 </head>
 <body>
 <main class="card">
-  <h1>MT CHATING</h1>
+  <h1>MT LOVE</h1>
   <p class="subtitle">Connect with everyone</p>
 
   <section id="loginBox">
@@ -61,31 +93,39 @@ button:disabled{opacity:.55;cursor:not-allowed}
   </section>
 
   <section id="homeBox" class="hidden">
-    <h2>Welcome to MT CHATING!</h2>
-    <p id="userEmail" class="muted"></p>
+  <h2>Chats</h2>
+  <p id="userEmail" class="muted"></p>
+  <div class="panel">
+    <h3>Your Conversations</h3>
+    <p>এখনো কোনো কথোপকথন শুরু হয়নি।</p>
+    <button type="button" onclick="switchTab('friends')">Find Friends</button>
+  </div>
+</section>
 
-<div class="panel">
-  <h3>Your MT CHATING ID</h3>
-  <h2 id="myUserId" style="text-align:center;color:#25cbb1;letter-spacing:5px">------</h2>
-  <button class="secondary" type="button" onclick="copyUserId()">Copy My ID</button>
-</div>
+<section id="friendsPage" class="hidden">
+  <h2>Friends</h2>
+  <p class="muted">MT LOVE ব্যবহারকারীদের তালিকা</p>
+  <div class="panel"><div id="userList">Loading users...</div></div>
+</section>
 
-<div class="panel">
-  <h3>Find User by ID</h3>
-  <input id="searchUserId" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6 digit User ID">
-  <button type="button" onclick="searchUserById()">Search User</button>
-  <p id="userSearchStatus" role="status"></p>
-</div>
-    <label for="displayName">Your Name</label>
-    <input id="displayName" type="text" maxlength="40" placeholder="Enter your name">
-    <button type="button" onclick="saveProfile()">Save Profile</button>
-    <p id="profileStatus" role="status"></p>
-    <div class="panel">
-      <h3>People on MT CHATING</h3>
-      <div id="userList">Loading users...</div>
-    </div>
-    <button class="danger" type="button" onclick="logout()">Logout</button>
-  </section>
+<section id="callsPage" class="hidden">
+  <h2>Voice Calls</h2>
+  <div class="panel">
+    <h3>Call Center</h3>
+    <p>ভয়েস কল ফিচার প্রস্তুতির কাজ চলছে।</p>
+    <p>পরবর্তী ধাপে Voice ও Video Call যুক্ত করা হবে।</p>
+  </div>
+</section>
+
+<section id="searchPage" class="hidden">
+  <h2>Search User</h2>
+  <div class="panel">
+    <h3>Find User by ID</h3>
+    <input id="searchUserId" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6 digit User ID">
+    <button type="button" onclick="searchUserById()">Search User</button>
+    <p id="userSearchStatus" role="status"></p>
+  </div>
+</section>
 
   <section id="profilePage" class="hidden panel">
     <button class="secondary" type="button" onclick="closeProfile()">← Back to People</button>
@@ -94,6 +134,16 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <h2 id="profileName" style="text-align:center">User Name</h2>
     <p id="profileEmail" class="muted"></p>
     <p id="profileBio" class="muted">No bio available</p>
+    <div id="ownAccountBox" class="panel hidden">
+  <h3>Your MT LOVE ID</h3>
+  <h2 id="myUserId" style="text-align:center;color:#25cbb1;letter-spacing:5px">------</h2>
+  <button class="secondary" type="button" onclick="copyUserId()">Copy My ID</button>
+  <label for="displayName">Your Name</label>
+  <input id="displayName" type="text" maxlength="40" placeholder="Enter your name">
+  <button type="button" onclick="saveProfile()">Save Profile</button>
+  <p id="profileStatus" role="status"></p>
+  <button class="danger" type="button" onclick="logout()">Logout</button>
+</div>
     <div class="profile-actions">
       <button type="button" onclick="showEditProfile()">Edit Profile</button>
       <button class="secondary" id="profileChatBtn" type="button">Message</button>
@@ -125,7 +175,16 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <button type="button" onclick="sendMessage()">Send Message</button>
     <p id="chatStatus" role="status"></p>
   </section>
-  <p class="note">MT CHATING • Your world, your conversations.</p>
+  
+<nav id="bottomNav" class="bottom-nav hidden">
+  <button type="button" class="active" data-tab="chats" onclick="switchTab('chats')"><span>💬</span>Chats</button>
+  <button type="button" data-tab="friends" onclick="switchTab('friends')"><span>👥</span>Friends</button>
+  <button type="button" data-tab="calls" onclick="switchTab('calls')"><span>📞</span>Calls</button>
+  <button type="button" data-tab="search" onclick="switchTab('search')"><span>🔍</span>Search</button>
+  <button type="button" data-tab="profile" onclick="switchTab('profile')"><span>👤</span>Profile</button>
+</nav>
+
+<p class="note">MT LOVE • Your world, your conversations.</p>
 </main>
 
 <script>
@@ -154,7 +213,31 @@ let viewingProfileUid = null;
 const $ = id => document.getElementById(id);
 function setStatus(message){ $("status").textContent = message; }
 function showOnly(sectionId){
-  ["loginBox","homeBox","profilePage","chatPage"].forEach(id => $(id).classList.toggle("hidden", id !== sectionId));
+  ["loginBox","homeBox","friendsPage","callsPage","searchPage","profilePage","chatPage"].forEach(id => {
+    $(id).classList.toggle("hidden", id !== sectionId);
+  });
+  $("bottomNav").classList.toggle("hidden", sectionId === "loginBox");
+}
+
+let activeTab = "chats";
+let profileReturnTab = "friends";
+
+function switchTab(tab){
+  if(!auth.currentUser) return;
+  activeTab = tab;
+
+  document.querySelectorAll("#bottomNav button").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  });
+
+  if(tab === "chats") showOnly("homeBox");
+  else if(tab === "friends") showOnly("friendsPage");
+  else if(tab === "calls") showOnly("callsPage");
+  else if(tab === "search") showOnly("searchPage");
+  else if(tab === "profile"){
+    const user = auth.currentUser;
+    openProfile(user.uid, user.displayName || "My Profile");
+  }
 }
 function errorText(error){
   const messages = {
@@ -402,6 +485,8 @@ async function openProfile(uid,name){
   $("profilePhoto").src="https://placehold.co/120x120";
   $("editProfileBox").classList.add("hidden");
   $("ownPhotoBox").classList.toggle("hidden", !auth.currentUser || uid!==auth.currentUser.uid);
+  $("ownAccountBox").classList.toggle("hidden", !auth.currentUser || uid!==auth.currentUser.uid);
+  if(uid !== auth.currentUser?.uid) profileReturnTab = activeTab; else profileReturnTab = "chats";
   $("profileChatBtn").classList.toggle("hidden", uid===auth.currentUser.uid);
   $("profileChatBtn").onclick=()=>openChat(uid,name);
   try{
@@ -417,7 +502,7 @@ async function openProfile(uid,name){
     }
   }catch(error){ $("profileBio").textContent=errorText(error); }
 }
-function closeProfile(){ viewingProfileUid=null; showOnly("homeBox"); }
+function closeProfile(){ viewingProfileUid=null; switchTab(profileReturnTab); }
 function showEditProfile(){ if(viewingProfileUid!==auth.currentUser?.uid)return; $("editName").value=$("profileName").textContent; $("editBio").value=$("profileBio").textContent==="No bio available"?"":$("profileBio").textContent; $("editProfileBox").classList.remove("hidden"); }
 function hideEditProfile(){ $("editProfileBox").classList.add("hidden"); }
 async function updateProfile(){
