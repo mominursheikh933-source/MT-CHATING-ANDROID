@@ -73,7 +73,19 @@ button:disabled{opacity:.55;cursor:not-allowed}
 }
 
 @media(max-width:420px){.card{padding:18px}.person{align-items:flex-start}.person-actions{flex-direction:column}.person-actions button{width:76px}}
-</style>
+
+#callOverlay{position:fixed;inset:0;z-index:9999;background:#0b1220;padding:28px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow-y:auto}
+#callOverlay h2{font-size:26px;color:#25cbb1}
+#callName{font-size:22px;font-weight:bold;margin:20px 0}
+#callType,#callStatus{color:#aab5c6}
+#activeCallBox{width:100%;max-width:520px}
+#remoteVideo{width:100%;max-height:55vh;background:#000;border-radius:16px;object-fit:contain}
+#localVideo{width:110px;height:145px;object-fit:cover;background:#263950;border:2px solid #25cbb1;border-radius:12px;position:fixed;right:20px;top:20px}
+#callOverlay button{max-width:360px}
+.call-buttons{display:flex;gap:8px}
+.call-buttons button{flex:1}
+@media(max-width:420px){.call-buttons{flex-direction:column}}
+\n</style>
 </head>
 <body>
 <main class="card">
@@ -92,13 +104,18 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <p id="status" role="status"></p>
   </section>
 
-  <section id="homeBox" class="hidden">
+<section id="homeBox" class="hidden">
   <h2>Chats</h2>
   <p id="userEmail" class="muted"></p>
+
   <div class="panel">
     <h3>Your Conversations</h3>
-    <p>এখনো কোনো কথোপকথন শুরু হয়নি।</p>
-    <button type="button" onclick="switchTab('friends')">Find Friends</button>
+    <div id="chatList">
+      <p>এখনো কোনো কথোপকথন শুরু হয়নি।</p>
+    </div>
+    <button type="button" onclick="switchTab('friends')">
+      Find Friends
+    </button>
   </div>
 </section>
 
@@ -169,6 +186,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <section id="chatPage" class="hidden">
     <button class="secondary" type="button" onclick="closeChat()">← Back to People</button>
     <h2 id="chatTitle">Private Chat</h2>
+    <div class="call-buttons">
+      <button type="button" onclick="startCall('audio')">📞 Voice Call</button>
+      <button type="button" onclick="startCall('video')">📹 Video Call</button>
+    </div>
     <div id="messageList" aria-live="polite"></div>
     <label for="messageInput">Message</label>
     <input id="messageInput" type="text" maxlength="2000" placeholder="Write a message..." onkeydown="if(event.key==='Enter')sendMessage()">
@@ -176,6 +197,20 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <p id="chatStatus" role="status"></p>
   </section>
   
+<section id="callOverlay" class="hidden">
+  <h2 id="callTitle">Incoming Call</h2>
+  <p id="callName">কল আসছে...</p>
+  <p id="callType"></p>
+  <button type="button" onclick="acceptCall()">📞 কল ধরুন</button>
+  <button type="button" class="secondary" onclick="rejectCall()">❌ কল কেটে দিন</button>
+  <div id="activeCallBox" class="hidden">
+    <p id="callStatus">কল চলছে...</p>
+    <video id="remoteVideo" autoplay playsinline></video>
+    <video id="localVideo" autoplay muted playsinline></video>
+    <button type="button" onclick="endCall()">কল শেষ করুন</button>
+  </div>
+</section>
+
 <nav id="bottomNav" class="bottom-nav hidden">
   <button type="button" class="active" data-tab="chats" onclick="switchTab('chats')"><span>💬</span>Chats</button>
   <button type="button" data-tab="friends" onclick="switchTab('friends')"><span>👥</span>Friends</button>
@@ -209,6 +244,20 @@ let messageListener = null;
 let usersListener = null;
 let statusListeners = {};
 let viewingProfileUid = null;
+let chatListListener = null;
+
+// Voice and Video Call variables
+let incomingCallListener = null;
+let peerConnection = null;
+let localStream = null;
+let remoteStream = null;
+let currentCallId = null;
+let currentCallRole = null;
+let activeCallRef = null;
+let callerCandidatesListener = null;
+let receiverCandidatesListener = null;
+let pendingCandidates = [];
+let callTimeout = null;
 
 const $ = id => document.getElementById(id);
 function setStatus(message){ $("status").textContent = message; }
@@ -401,8 +450,10 @@ auth.onAuthStateChanged(async user=>{
   try{
     await ensureUserProfile(user);
     await ensureUserId(user);
-    setOnlineStatus(user);
     loadUsers();
+setOnlineStatus(user);
+    loadUsers();
+loadChats();
   }catch(error){ $("profileStatus").textContent = errorText(error); }
 });
 async function ensureUserProfile(user){
@@ -429,6 +480,10 @@ async function saveProfile(){
   }catch(error){ $("profileStatus").textContent = errorText(error); }
 }
 function cleanupUserListeners(){
+  if(chatListListener && auth.currentUser){
+    database.ref("userChats/" + auth.currentUser.uid).off("value", chatListListener);
+    chatListListener = null;
+  }
   if(usersListener){ database.ref("publicProfiles").off("value",usersListener); usersListener=null; }
   Object.entries(statusListeners).forEach(([uid,fn])=>database.ref("status/"+uid).off("value",fn));
   statusListeners = {};
@@ -475,6 +530,83 @@ function loadUsers(){
 function cleanupStatusListenersOnly(){
   Object.entries(statusListeners).forEach(([uid,fn])=>database.ref("status/"+uid).off("value",fn));
   statusListeners={};
+}
+function loadChats(){
+  const user = auth.currentUser;
+  if(!user) return;
+
+  const list = $("chatList");
+  if(!list) return;
+
+  if(chatListListener){
+    database.ref("userChats/" + user.uid).off("value", chatListListener);
+  }
+
+  list.textContent = "Chats লোড হচ্ছে...";
+
+  chatListListener = async snapshot => {
+    list.replaceChildren();
+
+    const chats = [];
+
+    snapshot.forEach(child => {
+      chats.push({
+        uid: child.key,
+        ...(child.val() || {})
+      });
+    });
+
+    chats.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    if(!chats.length){
+      list.textContent = "এখনো কোনো কথোপকথন শুরু হয়নি।";
+      return;
+    }
+
+    for(const chat of chats){
+      try{
+        const profileSnap = await database.ref(
+          "publicProfiles/" + chat.uid
+        ).once("value");
+
+        const profile = profileSnap.val() || {};
+        const name = profile.displayName || "Unknown User";
+
+        const row = document.createElement("div");
+        row.className = "person";
+
+        const info = document.createElement("div");
+
+        const title = document.createElement("div");
+        title.className = "person-name";
+        title.textContent = name;
+
+        const last = document.createElement("div");
+        last.className = "muted";
+        last.textContent = chat.lastMessage || "কথোপকথন শুরু হয়েছে";
+
+        info.append(title,last);
+
+        const button = document.createElement("button");
+        button.textContent = "Open Chat";
+        button.onclick = () => openChat(chat.uid,name);
+
+        row.append(info,button);
+        list.append(row);
+
+      }catch(error){
+        console.log("Chat profile error:",error);
+      }
+    }
+  };
+
+  database.ref("userChats/" + user.uid).on(
+    "value",
+    chatListListener,
+    error => {
+      list.textContent = "Chats লোড করা যায়নি: " + errorText(error);
+    }
+  );
 }
 async function openProfile(uid,name){
   viewingProfileUid=uid;
@@ -575,13 +707,43 @@ function loadMessages(){
   ref.on("value",messageListener,error=>{$("chatStatus").textContent=errorText(error);});
 }
 async function sendMessage(){
-  const user=auth.currentUser, input=$("messageInput"), message=input.value.trim();
-  if(!user || !activeChatId || !message)return;
+  const user = auth.currentUser;
+  const input = $("messageInput");
+  const message = input.value.trim();
+
+  if(!user || !activeChatId || !activeOtherUid || !message) return;
+
   try{
-    await database.ref("chats/"+activeChatId+"/messages").push({sender:user.uid,text:message,timestamp:firebase.database.ServerValue.TIMESTAMP});
-    input.value=""; $("chatStatus").textContent="";
-  }catch(error){$("chatStatus").textContent=errorText(error);}
+    const otherUid = activeOtherUid;
+    const chatId = activeChatId;
+
+    const messageRef = database.ref("chats/" + chatId + "/messages").push();
+
+    await messageRef.set({
+      sender: user.uid,
+      text: message,
+      timestamp: firebase.database.ServerValue.TIMESTAMP
+    });
+
+    const chatInfo = {
+      chatId: chatId,
+      updatedAt: firebase.database.ServerValue.TIMESTAMP,
+      lastMessage: message
+    };
+
+    await Promise.all([
+      database.ref("userChats/" + user.uid + "/" + otherUid).set(chatInfo),
+      database.ref("userChats/" + otherUid + "/" + user.uid).set(chatInfo)
+    ]);
+
+    input.value = "";
+    $("chatStatus").textContent = "";
+
+  }catch(error){
+    $("chatStatus").textContent = errorText(error);
+  }
 }
+
 function closeChat(){
   if(messageListener && activeChatId)database.ref("chats/"+activeChatId+"/messages").off("value",messageListener);
   messageListener=null; activeChatId=null; activeOtherUid=null; showOnly("homeBox");
@@ -611,5 +773,6 @@ console.log("WebRTC Test:", {
   getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
 });
 </script>
+<script src="call.js"></script>
 </body>
 </html>
