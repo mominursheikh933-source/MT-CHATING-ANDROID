@@ -1,4 +1,3 @@
-
 name: Build MT CHATING Android APK
 
 on:
@@ -34,6 +33,10 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Add microphone permissions
+        run: |
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' android/app/src/main/AndroidManifest.xml
+
       - name: Sync app
         run: npx cap sync android
 
@@ -49,4 +52,3 @@ jobs:
           name: MT-CHATING-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
