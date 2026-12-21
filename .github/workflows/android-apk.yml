@@ -22,20 +22,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+            - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Generate Android project
-        run: npx cap add android
-
-      - name: Sync app
-        run: npx cap sync android
 
       - name: Build debug APK
         run: |
