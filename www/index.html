@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>MT CHATING</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b1220;color:#eef5ff;font-family:Arial,sans-serif;padding:16px}
+.card{width:100%;max-width:560px;margin:20px auto;background:#152237;padding:24px;border:1px solid #263950;border-radius:22px}
+h1{color:#25cbb1;text-align:center;font-size:32px;margin:8px 0}
+.subtitle,.muted{color:#aab5c6;text-align:center}
+h2{margin:24px 0 14px}
+label{display:block;margin:16px 0 8px;color:#cbd5e1}
+input,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #344256;background:#0b1423;color:white;font-size:16px;margin:0 0 10px}
+textarea{min-height:90px;resize:vertical}
+button{width:100%;padding:14px;border:0;border-radius:12px;background:#24c9ad;color:#06251f;font-size:16px;font-weight:bold;margin:7px 0;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+.secondary{background:#263950;color:white}
+.danger{background:#8b3344;color:white}
+.hidden{display:none!important}
+#status,#profileStatus,#chatStatus,#photoStatus,#editStatus{color:#35d6bd;line-height:1.5;overflow-wrap:anywhere}
+.note{color:#8997aa;margin:26px 0 0;text-align:center;font-size:12px}
+.panel{background:#101d32;border:1px solid #263950;border-radius:15px;padding:16px;margin-top:16px}
+.person{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #263950}
+.person:last-child{border-bottom:0}
+.person-name{font-weight:bold;overflow-wrap:anywhere}
+.person-actions{display:flex;gap:7px;flex-shrink:0}
+.person-actions button{width:auto;margin:0;padding:9px 12px;font-size:13px}
+.online{color:#35d6bd;font-size:12px}
+.offline{color:#9aa8bb;font-size:12px}
+#messageList{height:330px;overflow-y:auto;padding:12px;background:#101d32;border-radius:12px;border:1px solid #263950}
+.message{max-width:88%;padding:10px 12px;margin:8px 0;border-radius:12px;background:#263950;overflow-wrap:anywhere}
+.message.mine{margin-left:auto;background:#146b60}
+.message small{display:block;color:#c5d2e2;font-size:11px;margin-top:5px}
+.profile-photo{width:120px;height:120px;border-radius:50%;border:4px solid #24c9ad;object-fit:cover;display:block;margin:12px auto}
+.profile-actions{display:flex;gap:8px}
+.profile-actions button{flex:1}
+@media(max-width:420px){.card{padding:18px}.person{align-items:flex-start}.person-actions{flex-direction:column}.person-actions button{width:76px}}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>MT CHATING</h1>
+  <p class="subtitle">Connect with everyone</p>
+
+  <section id="loginBox">
+    <h2 id="formTitle">Welcome Back!</h2>
+    <label for="email">Email Address</label>
+    <input id="email" type="email" autocomplete="email" placeholder="Enter your email">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Enter password">
+    <button id="submitBtn" type="button" onclick="submitAuth()">Login</button>
+    <button class="secondary" id="modeBtn" type="button" onclick="toggleMode()">Create New Account</button>
+    <button class="secondary" id="resetBtn" type="button" onclick="resetPassword()">Forgot Password?</button>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section id="homeBox" class="hidden">
+    <h2>Welcome to MT CHATING!</h2>
+    <p id="userEmail" class="muted"></p>
+    <label for="displayName">Your Name</label>
+    <input id="displayName" type="text" maxlength="40" placeholder="Enter your name">
+    <button type="button" onclick="saveProfile()">Save Profile</button>
+    <p id="profileStatus" role="status"></p>
+    <div class="panel">
+      <h3>People on MT CHATING</h3>
+      <div id="userList">Loading users...</div>
+    </div>
+    <button class="danger" type="button" onclick="logout()">Logout</button>
+  </section>
+
+  <section id="profilePage" class="hidden panel">
+    <button class="secondary" type="button" onclick="closeProfile()">← Back to People</button>
+    <h2>User Profile</h2>
+    <img id="profilePhoto" class="profile-photo" src="https://placehold.co/120x120" alt="Profile photo">
+    <h2 id="profileName" style="text-align:center">User Name</h2>
+    <p id="profileEmail" class="muted"></p>
+    <p id="profileBio" class="muted">No bio available</p>
+    <div class="profile-actions">
+      <button type="button" onclick="showEditProfile()">Edit Profile</button>
+      <button class="secondary" id="profileChatBtn" type="button">Message</button>
+    </div>
+    <div id="editProfileBox" class="hidden">
+      <h3>Edit Your Profile</h3>
+      <label for="editName">Your Name</label>
+      <input id="editName" type="text" maxlength="40" placeholder="Enter your name">
+      <label for="editBio">About You</label>
+      <textarea id="editBio" maxlength="300" placeholder="Write something about yourself"></textarea>
+      <button type="button" onclick="updateProfile()">Save Changes</button>
+      <button class="secondary" type="button" onclick="hideEditProfile()">Cancel</button>
+      <p id="editStatus" role="status"></p>
+    </div>
+    <div id="ownPhotoBox" class="hidden">
+      <label for="photoInput">Profile Photo (JPG, PNG, WEBP; max 2 MB)</label>
+      <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp">
+      <button type="button" onclick="uploadProfilePhoto()">Upload Profile Photo</button>
+      <p id="photoStatus" role="status"></p>
+    </div>
+  </section>
+
+  <section id="chatPage" class="hidden">
+    <button class="secondary" type="button" onclick="closeChat()">← Back to People</button>
+    <h2 id="chatTitle">Private Chat</h2>
+    <div id="messageList" aria-live="polite"></div>
+    <label for="messageInput">Message</label>
+    <input id="messageInput" type="text" maxlength="2000" placeholder="Write a message..." onkeydown="if(event.key==='Enter')sendMessage()">
+    <button type="button" onclick="sendMessage()">Send Message</button>
+    <p id="chatStatus" role="status"></p>
+  </section>
+  <p class="note">MT CHATING • Your world, your conversations.</p>
+</main>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCxW2_zg2T9A7NnUANWUnHDvqRj-54_a0g",
+  authDomain: "mt-charing.firebaseapp.com",
+  databaseURL: "https://mt-charing-default-rtdb.firebaseio.com",
+  projectId: "mt-charing",
+  storageBucket: "mt-charing.firebasestorage.app",
+  messagingSenderId: "25331764004",
+  appId: "1:25331764004:web:1cd7ceec556feead6501b1"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const database = firebase.database();
+
+let registerMode = false;
+let activeChatId = null;
+let activeOtherUid = null;
+let messageListener = null;
+let usersListener = null;
+let statusListeners = {};
+let viewingProfileUid = null;
+
+const $ = id => document.getElementById(id);
+function setStatus(message){ $("status").textContent = message; }
+function showOnly(sectionId){
+  ["loginBox","homeBox","profilePage","chatPage"].forEach(id => $(id).classList.toggle("hidden", id !== sectionId));
+}
+function errorText(error){
+  const messages = {
+    "auth/email-already-in-use":"এই ইমেইল দিয়ে আগে থেকেই অ্যাকাউন্ট আছে।",
+    "auth/invalid-email":"ইমেইল ঠিকানা সঠিক নয়।",
+    "auth/weak-password":"পাসওয়ার্ড আরও শক্তিশালী দিন (কমপক্ষে ৬ অক্ষর)।",
+    "auth/user-not-found":"এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।",
+    "auth/wrong-password":"পাসওয়ার্ড সঠিক নয়।",
+    "auth/invalid-credential":"ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।",
+    "auth/too-many-requests":"অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন。",
+    "PERMISSION_DENIED":"Firebase Database Rules অনুমতি দিচ্ছে না।"
+  };
+  return messages[error.code] || error.message || "একটি সমস্যা হয়েছে।";
+}
+function toggleMode(){
+  registerMode = !registerMode;
+  $("formTitle").textContent = registerMode ? "Create Account" : "Welcome Back!";
+  $("submitBtn").textContent = registerMode ? "Register" : "Login";
+  $("modeBtn").textContent = registerMode ? "Already have an account? Login" : "Create New Account";
+  $("resetBtn").classList.toggle("hidden", registerMode);
+  $("password").autocomplete = registerMode ? "new-password" : "current-password";
+  setStatus("");
+}
+async function submitAuth(){
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const btn = $("submitBtn");
+  if(!email || !password){ setStatus("ইমেইল ও পাসওয়ার্ড লিখুন।"); return; }
+  if(password.length < 6){ setStatus("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।"); return; }
+  btn.disabled = true;
+  setStatus(registerMode ? "অ্যাকাউন্ট তৈরি হচ্ছে..." : "লগইন হচ্ছে...");
+  try{
+    if(registerMode){
+      const credential = await auth.createUserWithEmailAndPassword(email,password);
+      const defaultName = email.split("@")[0].slice(0,40) || "New User";
+      await credential.user.updateProfile({displayName:defaultName});
+      await database.ref("users/" + credential.user.uid).set({displayName:defaultName});
+      await database.ref("publicProfiles/" + credential.user.uid).set({displayName:defaultName,bio:"",photoURL:""});
+    }else{
+      await auth.signInWithEmailAndPassword(email,password);
+    }
+  }catch(error){ setStatus(errorText(error)); }
+  finally{ btn.disabled = false; }
+}
+async function resetPassword(){
+  const email = $("email").value.trim();
+  if(!email){ setStatus("আগে ইমেইল ঠিকানা লিখুন।"); return; }
+  try{
+    await auth.sendPasswordResetEmail(email);
+    setStatus("পাসওয়ার্ড রিসেটের ইমেইল পাঠানো হয়েছে। ইনবক্স দেখুন।");
+  }catch(error){ setStatus(errorText(error)); }
+}
+auth.onAuthStateChanged(async user=>{
+  cleanupUserListeners();
+  if(!user){
+    showOnly("loginBox");
+    $("userList").textContent = "Loading users...";
+    return;
+  }
+  showOnly("homeBox");
+  $("userEmail").textContent = user.email || "";
+  try{
+    await ensureUserProfile(user);
+    setOnlineStatus(user);
+    loadUsers();
+  }catch(error){ $("profileStatus").textContent = errorText(error); }
+});
+async function ensureUserProfile(user){
+  const snap = await database.ref("users/" + user.uid).once("value");
+  const profile = snap.val() || {};
+  const name = profile.displayName || user.displayName || (user.email || "User").split("@")[0];
+  if(!profile.displayName) await database.ref("users/" + user.uid).update({displayName:name});
+  const publicSnap = await database.ref("publicProfiles/" + user.uid).once("value");
+  if(!publicSnap.exists()) await database.ref("publicProfiles/" + user.uid).set({displayName:name,bio:"",photoURL:""});
+  $("displayName").value = name;
+}
+async function saveProfile(){
+  const user = auth.currentUser;
+  const name = $("displayName").value.trim();
+  if(!user) return;
+  if(!name){ $("profileStatus").textContent = "আপনার নাম লিখুন।"; return; }
+  try{
+    await Promise.all([
+      database.ref("users/" + user.uid).update({displayName:name}),
+      database.ref("publicProfiles/" + user.uid).update({displayName:name}),
+      user.updateProfile({displayName:name})
+    ]);
+    $("profileStatus").textContent = "প্রোফাইল সংরক্ষণ হয়েছে।";
+  }catch(error){ $("profileStatus").textContent = errorText(error); }
+}
+function cleanupUserListeners(){
+  if(usersListener){ database.ref("publicProfiles").off("value",usersListener); usersListener=null; }
+  Object.entries(statusListeners).forEach(([uid,fn])=>database.ref("status/"+uid).off("value",fn));
+  statusListeners = {};
+}
+function loadUsers(){
+  cleanupUserListeners();
+  const list = $("userList");
+  usersListener = snapshot=>{
+    cleanupStatusListenersOnly();
+    list.replaceChildren();
+    let count = 0;
+    snapshot.forEach(child=>{
+      const uid = child.key;
+      const profile = child.val() || {};
+      if(!auth.currentUser || uid === auth.currentUser.uid) return;
+      count++;
+      const row = document.createElement("div"); row.className = "person";
+      const info = document.createElement("div");
+      const name = document.createElement("div"); name.className="person-name";
+      name.textContent = profile.displayName || "Unknown User";
+      const status = document.createElement("div"); status.className="offline"; status.textContent="Checking...";
+      info.append(name,status);
+      const actions = document.createElement("div"); actions.className="person-actions";
+      const profileBtn = document.createElement("button"); profileBtn.className="secondary"; profileBtn.textContent="Profile";
+      profileBtn.onclick=()=>openProfile(uid,profile.displayName || "User");
+      const chatBtn = document.createElement("button"); chatBtn.textContent="Chat";
+      chatBtn.onclick=()=>openChat(uid,profile.displayName || "User");
+      actions.append(profileBtn,chatBtn); row.append(info,actions); list.append(row);
+      const statusFn = statusSnap=>{
+        const online = statusSnap.val();
+        const isOnline = online && online.state === "online";
+        status.textContent = isOnline ? "● Online" : "○ Offline";
+        status.className = isOnline ? "online" : "offline";
+      };
+      statusListeners[uid]=statusFn;
+      database.ref("status/"+uid).on("value",statusFn);
+    });
+    if(!count) list.textContent="এখনও অন্য কোনো ব্যবহারকারী নেই।";
+  };
+  database.ref("publicProfiles").on("value",usersListener,error=>{
+    list.textContent="ব্যবহারকারী লোড করা যায়নি: "+errorText(error);
+  });
+}
+function cleanupStatusListenersOnly(){
+  Object.entries(statusListeners).forEach(([uid,fn])=>database.ref("status/"+uid).off("value",fn));
+  statusListeners={};
+}
+async function openProfile(uid,name){
+  viewingProfileUid=uid;
+  showOnly("profilePage");
+  $("profileName").textContent=name;
+  $("profileEmail").textContent=""; // অন্য ব্যবহারকারীর ইমেইল প্রকাশ করা হয় না
+  $("profileBio").textContent="Loading...";
+  $("profilePhoto").src="https://placehold.co/120x120";
+  $("editProfileBox").classList.add("hidden");
+  $("ownPhotoBox").classList.toggle("hidden", !auth.currentUser || uid!==auth.currentUser.uid);
+  $("profileChatBtn").classList.toggle("hidden", uid===auth.currentUser.uid);
+  $("profileChatBtn").onclick=()=>openChat(uid,name);
+  try{
+    const snap=await database.ref("publicProfiles/"+uid).once("value");
+    const profile=snap.val();
+    if(!profile){ $("profileBio").textContent="Profile not found."; return; }
+    $("profileName").textContent=profile.displayName||name;
+    $("profileBio").textContent=profile.bio||"No bio available";
+    if(profile.photoURL) $("profilePhoto").src=profile.photoURL;
+    if(auth.currentUser && uid===auth.currentUser.uid){
+      $("editName").value=profile.displayName||"";
+      $("editBio").value=profile.bio||"";
+    }
+  }catch(error){ $("profileBio").textContent=errorText(error); }
+}
+function closeProfile(){ viewingProfileUid=null; showOnly("homeBox"); }
+function showEditProfile(){ if(viewingProfileUid!==auth.currentUser?.uid)return; $("editName").value=$("profileName").textContent; $("editBio").value=$("profileBio").textContent==="No bio available"?"":$("profileBio").textContent; $("editProfileBox").classList.remove("hidden"); }
+function hideEditProfile(){ $("editProfileBox").classList.add("hidden"); }
+async function updateProfile(){
+  const user=auth.currentUser;
+  if(!user || viewingProfileUid!==user.uid)return;
+  const name=$("editName").value.trim(), bio=$("editBio").value.trim();
+  if(!name){$("editStatus").textContent="নাম লিখুন।";return;}
+  try{
+    await Promise.all([
+      database.ref("users/"+user.uid).update({displayName:name,bio}),
+      database.ref("publicProfiles/"+user.uid).update({displayName:name,bio}),
+      user.updateProfile({displayName:name})
+    ]);
+    $("profileName").textContent=name;
+    $("profileBio").textContent=bio||"No bio available";
+    $("displayName").value=name;
+    $("editStatus").textContent="প্রোফাইল আপডেট হয়েছে।";
+    hideEditProfile();
+  }catch(error){$("editStatus").textContent=errorText(error);}
+}
+async function uploadProfilePhoto(){
+  const file=$("photoInput").files[0], status=$("photoStatus"), user=auth.currentUser;
+  if(!user || viewingProfileUid!==user.uid){status.textContent="নিজের প্রোফাইল খুলে চেষ্টা করুন।";return;}
+  if(!file){status.textContent="একটি ছবি নির্বাচন করুন।";return;}
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)){status.textContent="শুধু JPG, PNG অথবা WEBP ছবি গ্রহণযোগ্য।";return;}
+  if(file.size>2*1024*1024){status.textContent="ছবির সাইজ ২ MB-এর কম হতে হবে।";return;}
+  status.textContent="ছবি আপলোড হচ্ছে...";
+  try{
+    const data=new FormData();
+    data.append("file",file);
+    data.append("upload_preset","mt_chating_profile");
+    const response=await fetch("https://api.cloudinary.com/v1_1/fw0mlvas/image/upload",{method:"POST",body:data});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error?.message||"Upload failed");
+    await database.ref("publicProfiles/"+user.uid).update({photoURL:result.secure_url});
+    $("profilePhoto").src=result.secure_url;
+    status.textContent="প্রোফাইল ছবি আপলোড হয়েছে।";
+  }catch(error){status.textContent="আপলোড ব্যর্থ: "+error.message;}
+}
+async function openChat(otherUid,otherName){
+  const user=auth.currentUser;
+  if(!user || !otherUid || otherUid===user.uid)return;
+  if(messageListener && activeChatId)database.ref("chats/"+activeChatId+"/messages").off("value",messageListener);
+  activeChatId=[user.uid,otherUid].sort().join("_");
+  activeOtherUid=otherUid;
+  showOnly("chatPage");
+  $("chatTitle").textContent=otherName;
+  $("chatStatus").textContent="";
+  $("messageList").replaceChildren();
+  try{
+    await database.ref("chats/"+activeChatId+"/members").update({[user.uid]:true,[otherUid]:true});
+    loadMessages();
+  }catch(error){$("chatStatus").textContent=errorText(error);}
+}
+function loadMessages(){
+  const ref=database.ref("chats/"+activeChatId+"/messages"), list=$("messageList");
+  messageListener=snapshot=>{
+    list.replaceChildren();
+    snapshot.forEach(child=>{
+      const msg=child.val()||{};
+      const bubble=document.createElement("div");
+      bubble.className="message"+(msg.sender===auth.currentUser?.uid?" mine":"");
+      const body=document.createElement("div"); body.textContent=(msg.sender===auth.currentUser?.uid?"You: ":"User: ")+(msg.text||"");
+      bubble.append(body);
+      if(msg.timestamp){const time=document.createElement("small");time.textContent=new Date(msg.timestamp).toLocaleString();bubble.append(time);}
+      list.append(bubble);
+    });
+    list.scrollTop=list.scrollHeight;
+  };
+  ref.on("value",messageListener,error=>{$("chatStatus").textContent=errorText(error);});
+}
+async function sendMessage(){
+  const user=auth.currentUser, input=$("messageInput"), message=input.value.trim();
+  if(!user || !activeChatId || !message)return;
+  try{
+    await database.ref("chats/"+activeChatId+"/messages").push({sender:user.uid,text:message,timestamp:firebase.database.ServerValue.TIMESTAMP});
+    input.value=""; $("chatStatus").textContent="";
+  }catch(error){$("chatStatus").textContent=errorText(error);}
+}
+function closeChat(){
+  if(messageListener && activeChatId)database.ref("chats/"+activeChatId+"/messages").off("value",messageListener);
+  messageListener=null; activeChatId=null; activeOtherUid=null; showOnly("homeBox");
+}
+function setOnlineStatus(user){
+  const statusRef=database.ref("status/"+user.uid);
+  database.ref(".info/connected").on("value",snapshot=>{
+    if(snapshot.val()===true){
+      statusRef.onDisconnect().set({state:"offline",lastChanged:firebase.database.ServerValue.TIMESTAMP});
+      statusRef.set({state:"online",lastChanged:firebase.database.ServerValue.TIMESTAMP});
+    }
+  });
+}
+async function logout(){
+  const user=auth.currentUser;
+  if(user){
+    try{await database.ref("status/"+user.uid).set({state:"offline",lastChanged:firebase.database.ServerValue.TIMESTAMP});}
+    catch(e){/* Sign out should still proceed. */}
+  }
+  if(messageListener && activeChatId)database.ref("chats/"+activeChatId+"/messages").off("value",messageListener);
+  messageListener=null; activeChatId=null;
+  try{await auth.signOut();}catch(error){setStatus(errorText(error));}
+}
+</script>
+</body>
+</html>

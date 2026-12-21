@@ -1,0 +1,8 @@
+{
+  "appId": "com.mtchating.app",
+  "appName": "MT CHATING",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
