@@ -63,6 +63,19 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <section id="homeBox" class="hidden">
     <h2>Welcome to MT CHATING!</h2>
     <p id="userEmail" class="muted"></p>
+
+<div class="panel">
+  <h3>Your MT CHATING ID</h3>
+  <h2 id="myUserId" style="text-align:center;color:#25cbb1;letter-spacing:5px">------</h2>
+  <button class="secondary" type="button" onclick="copyUserId()">Copy My ID</button>
+</div>
+
+<div class="panel">
+  <h3>Find User by ID</h3>
+  <input id="searchUserId" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6 digit User ID">
+  <button type="button" onclick="searchUserById()">Search User</button>
+  <p id="userSearchStatus" role="status"></p>
+</div>
     <label for="displayName">Your Name</label>
     <input id="displayName" type="text" maxlength="40" placeholder="Enter your name">
     <button type="button" onclick="saveProfile()">Save Profile</button>
@@ -165,6 +178,105 @@ function toggleMode(){
   $("password").autocomplete = registerMode ? "new-password" : "current-password";
   setStatus("");
 }
+
+async function ensureUserId(user){
+  const profileRef = database.ref("publicProfiles/" + user.uid);
+  const profileSnap = await profileRef.once("value");
+  const profile = profileSnap.val() || {};
+
+  if(profile.userId){
+    $("myUserId").textContent = profile.userId;
+    return profile.userId;
+  }
+
+  // আগে থেকে বরাদ্দ হওয়া ID খুঁজবে
+  const existing = await database.ref("userIds")
+    .orderByValue().equalTo(user.uid).once("value");
+
+  if(existing.exists()){
+    let foundId = null;
+    existing.forEach(child => { foundId = child.key; });
+    await profileRef.update({userId: foundId});
+    $("myUserId").textContent = foundId;
+    return foundId;
+  }
+
+  // নতুন ৬ ডিজিটের ID বরাদ্দ
+  for(let attempt = 0; attempt < 30; attempt++){
+    const id = String(100000 + Math.floor(Math.random() * 900000));
+    const ref = database.ref("userIds/" + id);
+
+    const result = await ref.transaction(current => {
+      if(current === null) return user.uid;
+      return;
+    });
+
+    if(result.committed && result.snapshot.val() === user.uid){
+      try{
+        await profileRef.update({userId: id});
+        $("myUserId").textContent = id;
+        return id;
+      }catch(error){
+        throw error;
+      }
+    }
+  }
+
+  throw new Error("নতুন User ID তৈরি করা যায়নি। আবার চেষ্টা করুন।");
+}
+
+async function copyUserId(){
+  const id = $("myUserId").textContent;
+  if(!/^[0-9]{6}$/.test(id)){
+    $("profileStatus").textContent = "আগে User ID তৈরি হতে দিন।";
+    return;
+  }
+  try{
+    await navigator.clipboard.writeText(id);
+    $("profileStatus").textContent = "User ID কপি হয়েছে: " + id;
+  }catch(error){
+    $("profileStatus").textContent = "ID কপি করা যায়নি।";
+  }
+}
+
+async function searchUserById(){
+  const id = $("searchUserId").value.trim();
+  const status = $("userSearchStatus");
+
+  if(!/^[0-9]{6}$/.test(id)){
+    status.textContent = "সঠিক ৬ ডিজিটের ID লিখুন।";
+    return;
+  }
+
+  status.textContent = "খোঁজা হচ্ছে...";
+
+  try{
+    const snap = await database.ref("userIds/" + id).once("value");
+    if(!snap.exists()){
+      status.textContent = "এই ID-তে কোনো ব্যবহারকারী পাওয়া যায়নি।";
+      return;
+    }
+
+    const uid = snap.val();
+    if(uid === auth.currentUser.uid){
+      status.textContent = "এটি আপনার নিজের ID।";
+      return;
+    }
+
+    const profileSnap = await database.ref("publicProfiles/" + uid).once("value");
+    if(!profileSnap.exists()){
+      status.textContent = "ব্যবহারকারীর Profile পাওয়া যায়নি।";
+      return;
+    }
+
+    const profile = profileSnap.val();
+    status.textContent = "ব্যবহারকারী পাওয়া গেছে: " + (profile.displayName || "User");
+    openProfile(uid, profile.displayName || "User");
+  }catch(error){
+    status.textContent = errorText(error);
+  }
+}
+
 async function submitAuth(){
   const email = $("email").value.trim();
   const password = $("password").value;
@@ -205,6 +317,7 @@ auth.onAuthStateChanged(async user=>{
   $("userEmail").textContent = user.email || "";
   try{
     await ensureUserProfile(user);
+    await ensureUserId(user);
     setOnlineStatus(user);
     loadUsers();
   }catch(error){ $("profileStatus").textContent = errorText(error); }
