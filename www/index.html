@@ -604,7 +604,12 @@ async function logout(){
   if(messageListener && activeChatId)database.ref("chats/"+activeChatId+"/messages").off("value",messageListener);
   messageListener=null; activeChatId=null;
   try{await auth.signOut();}catch(error){setStatus(errorText(error));}
+
 }
+console.log("WebRTC Test:", {
+  peerConnection: typeof window.RTCPeerConnection,
+  getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+});
 </script>
 </body>
 </html>
