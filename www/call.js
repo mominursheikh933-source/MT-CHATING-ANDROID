@@ -1,5 +1,130 @@
 let callValueListener = null;
 
+let callAudioPlugin = null;
+let speakerEnabled = false;
+
+function getCallAudioPlugin(){
+  if(!window.Capacitor || !window.Capacitor.isNativePlatform()) return null;
+  if(!callAudioPlugin){
+    callAudioPlugin = window.Capacitor.registerPlugin("CallAudio");
+  }
+  return callAudioPlugin;
+}
+
+async function startCallAudio(){
+  speakerEnabled = false;
+  const plugin = getCallAudioPlugin();
+  if(plugin){
+    try{
+      await plugin.startCallAudio();
+    }catch(error){
+      console.warn("Call audio setup failed:", error);
+    }
+  }
+  updateSpeakerButton();
+}
+
+async function toggleCallSpeaker(){
+  const plugin = getCallAudioPlugin();
+  if(!plugin) return;
+
+  const nextState = !speakerEnabled;
+  try{
+    await plugin.setSpeaker({enabled: nextState});
+    speakerEnabled = nextState;
+    updateSpeakerButton();
+  }catch(error){
+    console.error("Speaker change failed:", error);
+  }
+}
+
+function updateSpeakerButton(){
+  const button = $("speakerToggle");
+  if(button){
+    button.textContent = speakerEnabled ? "🔊 Speaker On" : "🔈 Speaker Off";
+  }
+}
+
+async function stopCallAudio(){
+  const plugin = getCallAudioPlugin();
+  speakerEnabled = false;
+  if(plugin){
+    try{
+      await plugin.stopCallAudio();
+    }catch(error){
+      console.warn("Call audio reset failed:", error);
+    }
+  }
+  updateSpeakerButton();
+}
+
+
+let callRingtone = null;
+
+function playCallRingtone(){
+  stopCallRingtone();
+  callRingtone = new Audio("MT-LOVE-Ringtone.mp3");
+  callRingtone.loop = true;
+  callRingtone.play().catch(error=>console.warn("Ringtone playback failed:",error));
+}
+
+function stopCallRingtone(){
+  if(callRingtone){
+    callRingtone.pause();
+    callRingtone.currentTime = 0;
+    callRingtone = null;
+  }
+}
+
+let ringbackContext = null;
+let ringbackTimer = null;
+
+function playOutgoingRingback(){
+  stopOutgoingRingback();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if(!AudioCtx) return;
+  try{
+    ringbackContext = new AudioCtx();
+    const ring = ()=>{
+      if(!ringbackContext || ringbackContext.state === "closed") return;
+      const ctx = ringbackContext;
+      [0,0.65].forEach(delay=>{
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = ctx.currentTime + delay;
+        oscillator.type = "sine";
+        oscillator.frequency.value = 440;
+        gain.gain.setValueAtTime(0.0001,start);
+        gain.gain.exponentialRampToValueAtTime(0.18,start+0.04);
+        gain.gain.setValueAtTime(0.18,start+0.28);
+        gain.gain.exponentialRampToValueAtTime(0.0001,start+0.38);
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+        oscillator.start(start);
+        oscillator.stop(start+0.4);
+      });
+    };
+    ring();
+    ringbackTimer = setInterval(ring,3000);
+    ringbackContext.resume().catch(console.warn);
+  }catch(error){
+    console.warn("Ringback playback failed:",error);
+    stopOutgoingRingback();
+  }
+}
+
+function stopOutgoingRingback(){
+  if(ringbackTimer){
+    clearInterval(ringbackTimer);
+    ringbackTimer = null;
+  }
+  if(ringbackContext){
+    const ctx = ringbackContext;
+    ringbackContext = null;
+    ctx.close().catch(console.warn);
+  }
+}
+
 function showCallScreen(){
   $("callOverlay").classList.remove("hidden");
 }
@@ -126,6 +251,7 @@ function watchCallStatus(){
       return;
     }
     if(data.status === "accepted"){
+      stopOutgoingRingback();
       clearTimeout(callTimeout);
       callTimeout = null;
     }
@@ -161,6 +287,7 @@ async function startCall(type){
     currentCallRole = "caller";
     pendingCandidates = [];
 
+    await startCallAudio();
     await prepareMedia(type);
 
     const callRef = database.ref("calls").push();
@@ -189,6 +316,7 @@ async function startCall(type){
       "incomingCalls/" + activeOtherUid + "/" + currentCallId
     ).set(true);
 
+    playOutgoingRingback();
     await listenForCandidates("receiverCandidates");
     watchCallStatus();
 
@@ -205,6 +333,7 @@ async function startCall(type){
 }
 
 async function acceptCall(){
+  stopCallRingtone();
   if(!currentCallId || !activeCallRef) return;
 
   try{
@@ -220,6 +349,7 @@ async function acceptCall(){
     }
 
     $("callTitle").textContent = "Connected";
+    await startCallAudio();
     await prepareMedia(data.type);
 
     createPeerConnection("receiverCandidates");
@@ -250,6 +380,7 @@ async function acceptCall(){
 }
 
 async function rejectCall(){
+  stopCallRingtone();
   if(!activeCallRef) return;
 
   try{
@@ -276,10 +407,13 @@ async function endCall(){
 }
 
 async function cleanupCall(){
+  stopCallRingtone();
+  stopOutgoingRingback();
   clearTimeout(callTimeout);
   callTimeout = null;
 
   stopCallListeners();
+  await stopCallAudio();
 
   if(localStream){
     localStream.getTracks().forEach(track=>track.stop());
@@ -354,6 +488,7 @@ function startIncomingCallListener(user){
 
       $("activeCallBox").classList.add("hidden");
       showCallScreen();
+      playCallRingtone();
 
     }catch(error){
       console.error("Incoming call error:", error);

@@ -3,3 +3,10 @@ android/
 dist/
 *.log
 .DS_Store
+
+!native/
+!native/android/
+!native/android/com/
+!native/android/com/mtchating/
+!native/android/com/mtchating/app/
+!native/android/com/mtchating/app/*.java

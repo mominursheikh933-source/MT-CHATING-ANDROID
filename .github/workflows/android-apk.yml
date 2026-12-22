@@ -31,20 +31,24 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Save MT LOVE icons
+      - name: Save MT LOVE native files and icons
         run: |
           mkdir -p /tmp/mt-love-res
+          mkdir -p /tmp/mt-native
           cp -R android/app/src/main/res/mipmap-* /tmp/mt-love-res/
           cp android/app/src/main/res/drawable/ic_launcher_foreground.png /tmp/mt-love-res/
+          cp -R native/android/com /tmp/mt-native/
 
       - name: Generate Android project
         run: |
           rm -rf android
           npx cap add android
 
-      - name: Restore MT LOVE icons
+      - name: Restore MT LOVE native files and icons
         run: |
           cp -R /tmp/mt-love-res/* android/app/src/main/res/
+          mkdir -p android/app/src/main/java/com/mtchating/app
+          cp /tmp/mt-native/com/mtchating/app/*.java android/app/src/main/java/com/mtchating/app/
 
       - name: Add Android permissions
         run: |

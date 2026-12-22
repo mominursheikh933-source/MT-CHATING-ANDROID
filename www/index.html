@@ -207,6 +207,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <p id="callStatus">কল চলছে...</p>
     <video id="remoteVideo" autoplay playsinline></video>
     <video id="localVideo" autoplay muted playsinline></video>
+    <button type="button" id="speakerToggle" class="secondary" onclick="toggleCallSpeaker()">🔈 Speaker Off</button>
     <button type="button" onclick="endCall()">কল শেষ করুন</button>
   </div>
 </section>
@@ -773,6 +774,7 @@ console.log("WebRTC Test:", {
   getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
 });
 </script>
+<script src="capacitor.js"></script>
 <script src="call.js"></script>
 </body>
 </html>
