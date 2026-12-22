@@ -2,6 +2,7 @@ let callValueListener = null;
 
 let callAudioPlugin = null;
 let speakerEnabled = false;
+let cameraFacing = "user";
 
 function getCallAudioPlugin(){
   if(!window.Capacitor || !window.Capacitor.isNativePlatform()) return null;
@@ -136,6 +137,59 @@ function hideCallScreen(){
   $("remoteVideo").srcObject = null;
 }
 
+function updateCameraButton(){
+  const button = $("cameraToggle");
+  if(button){
+    button.textContent = cameraFacing === "user"
+      ? "🔄 Back Camera"
+      : "🔄 Front Camera";
+  }
+}
+
+async function switchCallCamera(){
+  if(!localStream || !peerConnection) return;
+
+  const oldTrack = localStream.getVideoTracks()[0];
+  if(!oldTrack) return;
+
+  const nextFacing = cameraFacing === "user" ? "environment" : "user";
+  let newStream = null;
+
+  try{
+    newStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {facingMode: {ideal: nextFacing}}
+    });
+
+    const newTrack = newStream.getVideoTracks()[0];
+    if(!newTrack) throw new Error("নতুন ক্যামেরা চালু করা যায়নি");
+
+    const sender = peerConnection.getSenders().find(
+      item => item.track && item.track.kind === "video"
+    );
+
+    if(!sender) throw new Error("ভিডিও সংযোগ পাওয়া যায়নি");
+
+    await sender.replaceTrack(newTrack);
+
+    localStream.removeTrack(oldTrack);
+    localStream.addTrack(newTrack);
+
+    $("localVideo").srcObject = localStream;
+    cameraFacing = nextFacing;
+    updateCameraButton();
+
+    oldTrack.stop();
+  }catch(error){
+    if(newStream){
+      newStream.getTracks().forEach(track => track.stop());
+    }
+    console.error("Camera switch failed:", error);
+    $("chatStatus").textContent =
+      "ক্যামেরা পরিবর্তন করা যায়নি: " + error.message;
+  }
+}
+
 function createPeerConnection(candidatePath){
   peerConnection = new RTCPeerConnection({
     iceServers: [
@@ -171,13 +225,23 @@ async function prepareMedia(type){
     throw new Error("Camera/Microphone পাওয়া যাচ্ছে না");
   }
 
+  cameraFacing = "user";
+
   localStream = await navigator.mediaDevices.getUserMedia({
-    audio:true,
-    video:type === "video"
+    audio: true,
+    video: type === "video"
+      ? {facingMode: {ideal: cameraFacing}}
+      : false
   });
 
   $("localVideo").srcObject = localStream;
   $("localVideo").classList.toggle("hidden", type !== "video");
+
+  const cameraButton = $("cameraToggle");
+  if(cameraButton){
+    cameraButton.classList.toggle("hidden", type !== "video");
+  }
+  updateCameraButton();
 }
 
 async function listenForCandidates(path){
@@ -444,6 +508,10 @@ async function cleanupCall(){
   currentCallRole = null;
   activeCallRef = null;
   pendingCandidates = [];
+
+  cameraFacing = "user";
+  const cameraButton = $("cameraToggle");
+  if(cameraButton) cameraButton.classList.add("hidden");
 
   hideCallScreen();
 }
